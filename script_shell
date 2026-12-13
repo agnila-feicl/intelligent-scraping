@@ -1,0 +1,38 @@
+#! /usr/bin/env bash
+
+#Les_PID_processus=$(ps aux | grep -i Python3)
+#info_processus=$(ps -fp "$PID_processus")
+#info_processus=$(ps -fp "$PID_processus" -o pid,ppid,cmd,rss,%cpu,stat)
+
+echo "Surveillance du main.py"
+
+PID_processus=$(pgrep -f -n "main.py")
+
+if [ -n "$PID_processus" ]; then
+	while kill -0 "$PID_processus" 2>/dev/null; do
+	sleep 0.5
+	clear
+	echo "En cour d'exécution..."
+
+	PID_processus2=$(ps -fp "$PID_processus" -o pid | tail -n +2)
+	PID_parent=$(ps -fp "$PID_processus" -o ppid | tail -n +2)
+	commande=$(ps -fp "$PID_processus" -o cmd | tail -n +2)
+	CPU_utilise=$(ps -fp "$PID_processus" -o %cpu | tail -n +2)
+	status=$(ps -fp "$PID_processus" -o stat | tail -n +2)
+	memoire_utilisee=$(ps -fp "$PID_processus" -o rss | tail -n +2)
+	info_thread=$(ps -T -p "$PID_processus")
+	nombre_de_thread=$(echo "$info_thread"| tail -n +2 | wc -l)
+
+	echo "PID du processus: $PID_processus2" 
+	echo "CPU utilisé: $CPU_utilise"
+	echo "Commande bash: $commande"
+	echo "Mémoire utilisée: $memoire_utilisee Ko"
+	echo "Statut: $status"
+	echo "Nombre de thread actif: $nombre_de_thread"
+	echo "Info thread:"
+	echo "$info_thread"
+	echo "Code de retour : $?"
+	done
+else
+	echo "Le processus n'est pas en cours d'éxécution"
+fi
