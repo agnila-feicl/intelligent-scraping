@@ -12,6 +12,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 from openpyxl.worksheet.table import Table, TableStyleInfo
 from openpyxl.utils import get_column_letter
+from openpyxl.styles import Alignment
 import threading
 import time
 
@@ -112,11 +113,21 @@ def creer_la_feuille_exel(liste_valeur_de_colonne, nom_colonne_composant):
         else:
             feuille.tables[nom_tableau].ref = plage
 
+    # Activer le retour à la ligne sur les cellules pour éviter le débordement
+    for row in feuille.iter_rows(
+        min_row=1, max_row=feuille.max_row, min_col=1, max_col=feuille.max_column
+    ):
+        for cell in row:
+            cell.alignment = Alignment(wrap_text=True, vertical="top")
+
     # Ajuster la largeur de chaque colonne selon le contenu des cellules
     for col in feuille.columns:
         col_lettre = get_column_letter(col[0].column)
         largeur_max = max(len(str(cell.value or "")) for cell in col)
+        if largeur_max > 30:
+            largeur_max = 30        
         feuille.column_dimensions[col_lettre].width = largeur_max + 4
+
 
     classeur.save(fichier_exel)
     classeur.close()
@@ -188,47 +199,3 @@ with open("liens.txt", "r", encoding="utf-8") as fichier:
         ttt.join()
        
 print("==Fin==")
-
-
-# https://fr.moonbooks.org/Articles/Obtenir-une-liste-des-liens-dune-page-HTML-en-python/
-
-
-# f = open ("LCSC.html","w",encoding="utf-8")
-# f.write(html)
-# f.close()
-
-# print(titre)
-# for info, titre_info in zip(information_composant , titre_information_composant):
-#     info = info.text.strip()
-#     print(f"{titre_info} --> {info}")
-
-# print("Code HTTP :", response.status_code)
-# print("URL finale :", response.url)
-# print("Type de contenu :", response.headers.get("Content-Type"))
-# print("Début de la réponse :", response.text[:500])
-
-# # Ingredients 
-# div_ingredient = soup.find ("div", class_= "ingredients")
-# e_ingredients = div_ingredient.find_all("p")
-# for e_ingredients in e_ingredients:
-#     print ("INGREDIENT", e_ingredients.text)
-
-# # Preparations
-# e_preparation_etape =  soup.find_all("td", class_ = "preparation_etape")
-# for e_preparation_etape in e_preparation_etape:
-#     print (e_preparation_etape.text)
-
-
-# def extract_product_page_infos (html):
-#     info = {}
-#     info ["title"] = ""
-#     info ["nb_ratings"] = 0
-#     info ["price"] = 0.0
-#     info ["description"] = ""
-
-#     bs =BeautifulSoup (html, "htlm5lib")
-#     info ["title"] = get_text_if_not_none(bs.find("", class_ = ""))
-#     info ["nb_ratings"] = 0
-#     nb_rating_text = (get_text_if_not_none(bs.find("", class_ = ""))).split()[0]
-#     if nb_rating_text.isdigit():
-#         info ["nb_ratings"] = int(nb_rating_text)
