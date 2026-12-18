@@ -89,26 +89,62 @@ def recuperer_le_vrai_lien_telecharger_ensuite (html_lien, titre, header=None):
         else:
             print(f"Le fichier {titre}.pdf existe déjà")
 
-def calculer_la_plage_actuelle_du_tableau(feuille):
-     # Calculer la plage actuelle du tableau
-        if feuille.max_row >= 2 and feuille.max_column >= 1:
-            derniere_colonne = get_column_letter(feuille.max_column)
-            derniere_ligne = feuille.max_row
-            plage = f"A1:{derniere_colonne}{derniere_ligne}"
+# def calculer_la_plage_actuelle_du_tableau(feuille):
+#      # Calculer la plage actuelle du tableau
+#         if feuille.max_row >= 2 and feuille.max_column >= 1:
+#             derniere_colonne = get_column_letter(feuille.max_column)
+#             derniere_ligne = feuille.max_row
+#             plage = f"A1:{derniere_colonne}{derniere_ligne}"
     
-            nom_tableau = "Table"
-            if nom_tableau not in feuille.tables:
-                tableau_feuille = Table(displayName=nom_tableau, ref=plage)
-                tableau_feuille.tableStyleInfo = TableStyleInfo(
-                    name="TableStyleMedium9",
-                    showFirstColumn=False,
-                    showLastColumn=False,
-                    showRowStripes=True,
-                    showColumnStripes=False,
-                )
-                feuille.add_table(tableau_feuille)
-            else:
-                feuille.tables[nom_tableau].ref = plage
+#             nom_tableau = "Table"
+#             if nom_tableau not in feuille.tables:
+#                 tableau_feuille = Table(displayName=nom_tableau, ref=plage)
+#                 tableau_feuille.tableStyleInfo = TableStyleInfo(
+#                     name="TableStyleMedium9",
+#                     showFirstColumn=False,
+#                     showLastColumn=False,
+#                     showRowStripes=True,
+#                     showColumnStripes=False,
+#                 )
+#                 feuille.add_table(tableau_feuille)
+#             else:
+#                 feuille.tables[nom_tableau].ref = plage
+
+def calculer_la_plage_actuelle_du_tableau(feuille):
+    if feuille.max_row < 2 or feuille.max_column < 1:
+        feuille.tables.clear()
+        return
+
+    # S'assure que tous les en-têtes (ligne 1) sont non vides et uniques
+    noms_vus = {}
+    for col_idx in range(1, feuille.max_column + 1):
+        cell = feuille.cell(row=1, column=col_idx)
+        texte = str(cell.value).strip() if cell.value is not None else ""
+        if not texte:
+            texte = f"Colonne_{col_idx}"
+        if texte in noms_vus:
+            noms_vus[texte] += 1
+            texte = f"{texte}_{noms_vus[texte]}"
+        else:
+            noms_vus[texte] = 1
+        cell.value = texte
+
+    # Recrée proprement la table sur la plage exacte
+    feuille.tables.clear()
+
+    derniere_colonne = get_column_letter(feuille.max_column)
+    derniere_ligne = feuille.max_row
+    plage = f"A1:{derniere_colonne}{derniere_ligne}"
+
+    tableau_feuille = Table(displayName="Tableau_Composants", ref=plage)
+    tableau_feuille.tableStyleInfo = TableStyleInfo(
+        name="TableStyleMedium9",
+        showFirstColumn=False,
+        showLastColumn=False,
+        showRowStripes=True,
+        showColumnStripes=False,
+    )
+    feuille.add_table(tableau_feuille)
 
 def exthetique_des_cellules(feuille):
 # Activer le retour à la ligne sur les cellules pour éviter le débordement
@@ -146,8 +182,10 @@ def creer_la_feuille_exel(liste_valeur_de_colonne, nom_colonne_composant):
         premiere_execution = 0
 
     # Ajouter la ligne de valeurs
+    #print (liste_valeur_de_colonne)
     for val_colonne in liste_valeur_de_colonne:
         feuille.append(val_colonne)
+    #    print (val_colonne)
         
     calculer_la_plage_actuelle_du_tableau(feuille)
 
@@ -207,31 +245,34 @@ def extraire_stock(soup, web_data):
     return {}
 
 def extraire_unit_price(soup, web_data):
-    bloc = soup.find("div", attrs={"data-spm": "jgq"})
-    if bloc and not bloc.find(attrs={"aria-busy": "true"}):
-        valeurs = [
-            txt
-            for div in bloc.find_all("div", class_=True)
-            if not div.find("div") and (txt := get_text_clean(div))
-        ]
-        if len(valeurs) >= 8:
-            infos = dict(zip(valeurs[:4], valeurs[4:8]))
-            if len(valeurs) > 8:
-                infos["Total"] = valeurs[8]
-            return infos
+    table = soup.find("table", class_=lambda c: c and "priceTable" in c.split())
+    if table:
+        tbody = table.find("tbody")
+        premiere_ligne = tbody.find("tr") if tbody else None
+        if premiere_ligne:
+            cellules = premiere_ligne.find_all("td")
+            if len(cellules) >= 2:
+                qte = get_text_clean(cellules[0])
+                span_prix = cellules[1].find("span") or cellules[1]
+                print(span_prix)
+                prix = get_text_clean(span_prix)
+                if qte and prix:
+                    return {
+                        "Qty": qte,
+                        "Unit Price": prix,
+                    }
 
-    # Repli fiable via __NEXT_DATA__
+    # Repli via __NEXT_DATA__ si le tableau n'est pas dans le DOM
     price_list = web_data.get("productPriceList") or []
     if price_list:
+        premier = price_list[0]
+        qte = premier.get("ladder")
+        prix = premier.get("currencyPrice") or premier.get("productPrice")
         symbol = web_data.get("currencySymbol") or "$"
-        paliers = {}
-        for item in price_list:
-            qte = item.get("ladder")
-            prix = item.get("currencyPrice") or item.get("productPrice")
-            if qte is not None and prix is not None:
-                paliers[f"{qte}+"] = f"{symbol}{prix}"
-        if paliers:
-            return paliers
+        if qte is not None and prix is not None:
+            infos = {"Qty": f"{qte}+","Unit Price": f"{symbol}{prix}"}
+            return infos
+
     return {}
 
 def extraire_tableaux_bas(soup, colonne_index=0):
@@ -273,7 +314,7 @@ def extraire_infos_main_dict(soup, cle_selecteur):
         return extraire_stock(soup, web_data)
 
     if cle_selecteur == "bloc_unit_price":
-        return extraire_unit_price(soup, web_data)
+        return extraire_unit_price(soup,web_data)
 
     if cle_selecteur == "bloc_first_table_information":
         return extraire_tableaux_bas(soup, colonne_index=0)
@@ -300,7 +341,7 @@ def extraire_infos_main_dict(soup, cle_selecteur):
             if valeur and cle not in infos:
                 infos[cle] = valeur
         return infos
-
+        
     return {"Error": "unknown"}
 
 def recuperer_url_composants_faire_requests():
@@ -344,16 +385,34 @@ cle_voulu = [
     "Manufacturer",
     "MPN",
     "LCSC Part #",
-    "Packaging",
+    "Package",
     "Key Attributes",
     "Alternative Parts",
     "In stock",
-    "100+",
+    "Qty",
+    "Unit Price",
     "Category"
 ]
 
-print ("Start")
+nom_colonne_composant = [
+    "Title page",
+    "Manufacturer",
+    "Manufacturer Part number",
+    "LCSC Part number",
+    "Size",
+    "Comment",
+    "Alternative Parts",
+    "In stock",
+    "Quantity",
+    "Price",
+    "Category"
+]
 
+liste_information = []
+liste_valeur_de_colonne=[]
+liste_valeur=[]
+
+print ("Start")
 
 soup_liste = recuperer_url_composants_faire_requests()
 lignes_excel = []
@@ -365,34 +424,26 @@ for soup in soup_liste:
         infos = extraire_infos_main_dict(soup, cle_selecteur) # Il relache une info pour chaque element de selecteurs_lcsc
         if isinstance(infos, dict):
             ligne_composant.update(infos) # Si elles existent, elle sont rassemblée pour former un gros dictionnaire 
-
-    if ligne_composant:
-        lignes_excel.append(ligne_composant) # Ensuite toutes les bibliotheque de chacun des composant sont mise dans une liste
-
-for ligne in lignes_excel:
     for cle in cle_voulu:
-        print(ligne.get(cle, "-"))
+        liste_valeur_de_colonne.append(ligne_composant.get(cle, "-"))
+
+    liste_information.append(liste_valeur_de_colonne)
+    liste_valeur_de_colonne = []
+
+print (liste_information)
+
+creer_la_feuille_exel(liste_information,nom_colonne_composant)   
 
 
+#print(liste_information)
 
-# colonnes_voulues = ["title", "In stock", "1+", "10+", "100+"]
+#     if ligne_composant:
+#         lignes_excel.append(ligne_composant) # Ensuite toutes les bibliotheque de chacun des composant sont mise dans une liste
 
-# # 1. Choisir uniquement les colonnes qui existent au moins une fois
-# colonnes_presentes = [
-#     col
-#     for col in colonnes_voulues
-#     if any(col in ligne for ligne in lignes_excel)
-# ]
-
-# # 2. Construire liste_valeur_de_colonne alignée sur colonnes_presentes
-# liste_valeur_de_colonne = [
-#     [ligne.get(col, "") for col in colonnes_presentes]
-#     for ligne in lignes_excel
-# ]
-
-# # 3. Appeler votre fonction existante
-# if colonnes_presentes and liste_valeur_de_colonne:
-#     creer_la_feuille_exel(liste_valeur_de_colonne, colonnes_presentes)
+# for ligne in lignes_excel:
+#     for cle in cle_voulu:
+#         liste_information.append(ligne.get(cle, "-"))
+# print(liste_information)
 
 print("===Fin===")
 
@@ -401,22 +452,6 @@ print("===Fin===")
 
 
 
-# Aperçu dans la console (1 dictionnaire = 1 ligne)
-#for ligne in lignes_excel: # Pour chaque dictionnaire de la liste
-    
-# Export direct vers Excel en choisissant les colonnes souhaitées
-# df = pd.DataFrame(lignes_excel)
-# print(df)
-
-# soup_liste = recuperer_url_composants_faire_requests()
-# for soup in soup_liste:
-#     for cle_selecteur in selecteurs_lcsc:
-#         liste_info.append(extraire_infos_main_dict(soup, cle_selecteur))
-#     for i in liste_info:
-#         #for j in i:
-#         print (i)
-       
-# print("==Fin==")
 
 
 
@@ -503,6 +538,26 @@ print("===Fin===")
 
 
 
+    # if cle_selecteur == "bloc_main_information":
+    #     infos = {}
+    #     for tr in soup.find_all("tr"):
+    #         tds = tr.find_all("td")
+    #         if len(tds) < 2:
+    #             continue
+    #         cle = get_text_clean(tds[0]).rstrip(" :")
+    #         if not cle:
+    #             continue
+    #         # Cherche en priorité un <span> ou <a> contenant du texte, sinon le <td>
+    #         candidats = [
+    #             el for el in tds[1].find_all(["span", "a"])
+    #             if get_text_clean(el)
+    #         ]
+    #         cible = candidats[0] if candidats else tds[1]
+    #         valeur = get_text_clean(cible)
+    #         if valeur and cle not in infos:
+    #             infos[cle] = valeur
+    #     return infos
+
 
 #     titre  = get_text_if_not_none(soup.find("h1", class_ = "text-[20px] font-Bold-600 text-[#1C1F23] leading-[28px] cursor-pointer"))
 #     html_lien = soup.find("a" , class_ = "inline-flex text-primary hover:underline")
@@ -580,3 +635,21 @@ print("===Fin===")
 #     valeur_de_colonne = [info.text.strip() for info in information_composant]
 #     with lock:
 #         liste_valeur_de_colonne.append(valeur_de_colonne)
+
+
+# Aperçu dans la console (1 dictionnaire = 1 ligne)
+#for ligne in lignes_excel: # Pour chaque dictionnaire de la liste
+    
+# Export direct vers Excel en choisissant les colonnes souhaitées
+# df = pd.DataFrame(lignes_excel)
+# print(df)
+
+# soup_liste = recuperer_url_composants_faire_requests()
+# for soup in soup_liste:
+#     for cle_selecteur in selecteurs_lcsc:
+#         liste_info.append(extraire_infos_main_dict(soup, cle_selecteur))
+#     for i in liste_info:
+#         #for j in i:
+#         print (i)
+       
+# print("==Fin==")
