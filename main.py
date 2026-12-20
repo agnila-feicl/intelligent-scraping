@@ -7,7 +7,7 @@ from feuille_exel import creer_la_feuille_exel
 from telecharger_PDF import recuperer_le_vrai_lien_telecharger_ensuite
 from pathlib import Path
 from urllib.parse import urljoin
-
+from lire_bom_cao_et_liens import lire_bom_cao_et_liens
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
@@ -56,8 +56,8 @@ nom_colonne_composant = [
     "Comment",
     "Alternative Parts",
     "In stock",
-    "Quantity",
-    "Price",
+    "Qty for price",
+    "Price for qty",
     "Category"
 ]
 
@@ -90,42 +90,123 @@ def faire_requests(url):
 
     return soup
 
-def main_programme():
-    url_liste = recuperer_url_composants()
-    thread_telechargement = []
+def main_programme(chemin_bom="bom_cao.xlsx"):
+  global nom_colonne_composant
 
-    for url in url_liste:
-        soup = faire_requests(url)
+  colonnes_cao, lignes_cao = lire_bom_cao_et_liens(chemin_bom)
+  print(f"{len(lignes_cao)} ligne(s) trouvée(s) dans le BOM CAO.")
 
-        ligne_composant = {}
-        liste_valeur_de_colonne = []
+  # Ajoute les colonnes du BOM CAO à la fin de nom_colonne_composant (sans doublon)
+  for col in colonnes_cao:
+    if col and col not in nom_colonne_composant:
+        nom_colonne_composant.append(col)
 
-        for cle_selecteur in selecteurs_lcsc:
-            infos = extraire_infos_main_dict(soup, cle_selecteur) # Il relache une info pour chaque element de selecteurs_lcsc
-            if isinstance(infos, dict):
-                ligne_composant.update(infos) # Si elles existent, elle sont rassemblée pour former un gros dictionnaire 
-        for cle in cle_voulu:
-            liste_valeur_de_colonne.append(ligne_composant.get(cle, "-"))
+  thread_telechargement = []
 
-        liste_information.append(liste_valeur_de_colonne)
-        titre  = get_text_if_not_none(soup.find("h1", class_ = "text-[20px] font-Bold-600 text-[#1C1F23] leading-[28px] cursor-pointer"))
-        html_lien = soup.find("a" , class_ = "inline-flex text-primary hover:underline")
+  for idx, dico_cao in enumerate(lignes_cao):
+    url = dico_cao.get("_url_lcsc", "")
+    if not url:
+      continue
 
-        t2 = threading.Thread(
-            target=recuperer_le_vrai_lien_telecharger_ensuite, 
-            args = (url, html_lien, titre,), 
-            kwargs = {"header" : HEADER},  
-            name= f"telechargement{x}")
+    soup = faire_requests(url)
+    if not soup:
+      continue
 
-        t2.start()
-        thread_telechargement.append(t2)
+    ligne_composant = {}
+    liste_valeur_de_colonne = []
 
-    for tt in thread_telechargement:
-            tt.join()
+    for cle_selecteur in selecteurs_lcsc:
+      infos = extraire_infos_main_dict(soup, cle_selecteur)
+      if isinstance(infos, dict):
+        ligne_composant.update(infos)
+
+    # Valeurs correspondant aux clés LCSC voulues
+    for cle in cle_voulu:
+      liste_valeur_de_colonne.append(ligne_composant.get(cle, "-"))
+
+    # Valeurs correspondant aux colonnes ajoutées depuis le BOM CAO
+    for col in colonnes_cao:
+      if col and col not in [
+          "Title page",
+          "Manufacturer",
+          "Manufacturer Part number",
+          "LCSC Part number",
+          "Size",
+          "Comment",
+          "Alternative Parts",
+          "In stock",
+          "Price",
+          "Category",
+      ]:
+        liste_valeur_de_colonne.append(dico_cao.get(col, ""))
+
+    liste_information.append(liste_valeur_de_colonne)
+
+    titre = get_text_if_not_none(
+        soup.find(
+            "h1",
+            class_=(
+                "text-[20px] font-Bold-600 text-[#1C1F23] leading-[28px]"
+                " cursor-pointer"
+            ),
+        )
+    )
+    html_lien = soup.find("a", class_="inline-flex text-primary hover:underline")
+
+    t2 = threading.Thread(
+        target=recuperer_le_vrai_lien_telecharger_ensuite,
+        args=(
+            url,
+            html_lien,
+            titre,
+        ),
+        kwargs={"header": HEADER},
+        name=f"telechargement{idx}",
+    )
+    t2.start()
+    thread_telechargement.append(t2)
+
+  for tt in thread_telechargement:
+    tt.join()
+
+
+
+# def main_programme():
+#     url_liste = recuperer_url_composants()
+#     thread_telechargement = []
+
+#     for url in url_liste:
+#         soup = faire_requests(url)
+
+#         ligne_composant = {}
+#         liste_valeur_de_colonne = []
+
+#         for cle_selecteur in selecteurs_lcsc:
+#             infos = extraire_infos_main_dict(soup, cle_selecteur) # Il relache une info pour chaque element de selecteurs_lcsc
+#             if isinstance(infos, dict):
+#                 ligne_composant.update(infos) # Si elles existent, elle sont rassemblée pour former un gros dictionnaire 
+#         for cle in cle_voulu:
+#             liste_valeur_de_colonne.append(ligne_composant.get(cle, "-"))
+
+#         liste_information.append(liste_valeur_de_colonne)
+#         titre  = get_text_if_not_none(soup.find("h1", class_ = "text-[20px] font-Bold-600 text-[#1C1F23] leading-[28px] cursor-pointer"))
+#         html_lien = soup.find("a" , class_ = "inline-flex text-primary hover:underline")
+
+#         t2 = threading.Thread(
+#             target=recuperer_le_vrai_lien_telecharger_ensuite, 
+#             args = (url, html_lien, titre,), 
+#             kwargs = {"header" : HEADER},  
+#             name= f"telechargement{x}")
+
+#         t2.start()
+#         thread_telechargement.append(t2)
+
+#     for tt in thread_telechargement:
+#             tt.join()
 
 print ("Start")
 
-main_programme()
+main_programme("SMT-ASSY.xlsx")
 creer_la_feuille_exel(liste_information,nom_colonne_composant)   
 
 print("===Fin===")
