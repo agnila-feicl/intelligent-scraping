@@ -7,7 +7,7 @@ from openpyxl.worksheet.table import Table, TableStyleInfo
 from openpyxl.utils import get_column_letter
 from openpyxl.styles import Alignment
 
-premiere_execution = 1
+
 
 def calculer_la_plage_actuelle_du_tableau(feuille):
     if feuille.max_row < 2 or feuille.max_column < 1:
@@ -61,10 +61,10 @@ def exthetique_des_cellules(feuille):
             largeur_max = 20        
         feuille.column_dimensions[col_lettre].width = largeur_max + 4
 
-def creer_la_feuille_exel(liste_valeur_de_colonne, nom_colonne_composant):
-    global premiere_execution
+def creer_la_feuille_exel(liste_valeur_de_colonne, nom_colonne_composant, path):
+
 # Si la feuille exel existe deja    
-    fichier_exel = Path("Bom.xlsx")
+    fichier_exel = Path(path)
     if fichier_exel.exists():
         classeur = load_workbook(fichier_exel)
     else:
@@ -73,12 +73,8 @@ def creer_la_feuille_exel(liste_valeur_de_colonne, nom_colonne_composant):
     feuille = classeur.active
     feuille.title = "Tableau de Composant"
 
-    # Ajouter les en-têtes uniquement si la feuille est vide
-    #if feuille.max_row == 1 and feuille["A1"].value is None:
-    if premiere_execution:
-        feuille.delete_rows(1, amount=feuille.max_row)
-        feuille.append(nom_colonne_composant)
-        premiere_execution = 0
+    feuille.delete_rows(1, amount=feuille.max_row)
+    feuille.append(nom_colonne_composant)
 
     # Ajouter la ligne de valeurs
     #print (liste_valeur_de_colonne)
