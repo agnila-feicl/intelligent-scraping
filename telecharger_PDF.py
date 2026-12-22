@@ -44,4 +44,4 @@ def recuperer_le_vrai_lien_telecharger_ensuite (url, html_lien, titre, header=No
             print (f"{titre} est en cours de téléchargement...")
             return telecharger_fichier (vrai_lien, fichier_pdf, header=header)
         else:
-            print(f"Le fichier {titre}.pdf est déja présent à l'adresse {fichier_pdf}")
+            print(f"\nLe fichier {titre}.pdf existe deja")
